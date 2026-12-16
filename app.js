@@ -15,7 +15,7 @@ const TEXT = {
     logText: (d, n, s) => `${d}일 동안 ${n}장` + (s > 1 ? `, ${s}일 연속` : ''), logNone: '퀴즈를 풀면 날짜마다 칸이 채워집니다.',
     stat: (o, n) => o + n ? `${o + n}번 중 ${o}번 맞힘` : '아직 퀴즈에 나오지 않은 단어', noRead: '읽는 법 없음', noMean: '뜻 없음',
     empty: '단어를 추가하면 여기에 카드가 나옵니다', none: '해당하는 단어가 없습니다.',
-    added: (a, d) => `${a}개 추가했습니다.` + (d ? ` 이미 있는 ${d}개는 뺐습니다.` : ''), dup: '이미 있는 단어입니다.', blank: '단어를 적어 주세요.',
+    added: a => `${a}개 추가했습니다.`, hadDup: n => `이미 있는 한자 ${n}개`, hadBad: n => `일본어가 아니라서 뺀 것 ${n}개`, notJa: '일본어(한자, 히라가나, 가타카나)로 적어 주세요.', dup: '이미 있는 단어입니다.', blank: '단어를 적어 주세요.',
     ask: w => `「${w}」를 지울까요?`, conflict: '다른 창에서 바뀐 내용을 새로 불러왔습니다. 한 번 더 해 주세요.', fail: '저장하지 못했습니다. start.command가 켜져 있는지 확인하세요.',
     file: 'words.json 파일에 저장 중 (DB 없음)', local: '데모: 바꾼 내용은 이 브라우저에만 저장됩니다'
   },
@@ -30,7 +30,7 @@ const TEXT = {
     logText: (d, n, s) => `${d}日間で ${n}枚` + (s > 1 ? `、${s}日連続` : ''), logNone: 'クイズを解くと日付のマスが埋まります。',
     stat: (o, n) => o + n ? `${o + n}回中 ${o}回 正解` : 'まだ出題されていない単語', noRead: '読みなし', noMean: '意味なし',
     empty: '単語を追加するとカードが出ます', none: '該当する単語がありません。',
-    added: (a, d) => `${a}語 追加しました。` + (d ? `登録済みの ${d}語は除きました。` : ''), dup: '登録済みの単語です。', blank: '単語を入力してください。',
+    added: a => `${a}語 追加しました。`, hadDup: n => `登録済みの単語 ${n}語`, hadBad: n => `日本語ではないため除いたもの ${n}件`, notJa: '日本語（漢字・ひらがな・カタカナ）で入力してください。', dup: '登録済みの単語です。', blank: '単語を入力してください。',
     ask: w => `「${w}」を削除しますか？`, conflict: '別のタブの変更を読み込みました。もう一度お試しください。', fail: '保存できませんでした。start.command が起動しているか確認してください。',
     file: 'words.json に保存中 (DB なし)', local: 'デモ: 変更はこのブラウザにだけ保存されます'
   }
@@ -49,6 +49,14 @@ function say(text) {
   $('msg').textContent = text; $('msg').hidden = false;
   clearTimeout(timer); timer = setTimeout(() => $('msg').hidden = true, 3500);
 }
+
+// ---- 入力チェック ----
+const hangul = /\p{Script=Hangul}/u;
+const isJapanese = s => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(s) && !hangul.test(s);
+// 「1 辺」と「1辺」、「支持」と「支持。」は同じ単語として扱う
+const same = s => s.normalize('NFKC').replace(/[\s。、.,]/g, '');
+const findSame = (word, except) => db.words.find(w => w !== except && same(w.word) === same(word));
+let note = null;
 
 // ---- 保存 ----
 async function load() {
@@ -170,7 +178,14 @@ function draw() {
   $('bar').innerHTML = `<i style="width:${n ? l2 / n * 100 : 0}%"></i><i style="width:${n ? l1 / n * 100 : 0}%"></i>`;
   $('today').textContent = t('today')(db.log[day()] || 0);
   $('where').textContent = t(toFile ? 'file' : 'local');
-  drawCard(); drawWall(); drawLog();
+  drawCard(); drawWall(); drawLog(); drawNote();
+}
+function drawNote() {
+  $('note').hidden = !note; if (!note) return;
+  const { added, dup, bad } = note;
+  $('note').innerHTML = (added ? `<p>${t('added')(added)}</p>` : '')
+    + (dup.length ? `<p><b>${t('hadDup')(dup.length)}</b>${dup.map(w => `<span lang="ja">${esc(w.word)}</span> ${esc([w.read, w.mean].filter(Boolean).join(', '))}`).join('<br>')}</p>` : '')
+    + (bad.length ? `<p class="bad"><b>${t('hadBad')(bad.length)}</b>${bad.map(esc).join('<br>')}</p>` : '');
 }
 
 // ---- 操作 ----
@@ -193,16 +208,20 @@ $('covers').onclick = e => { const k = e.target.dataset.c; if (k) { cover[k] = !
 $('find').oninput = drawWall;
 $('add').onsubmit = async e => {
   e.preventDefault();
-  let added = 0, dup = 0;
+  const dup = new Set(), bad = []; let added = 0;
   for (const line of $('new').value.split('\n')) {
     // 箇条書きの記号ごと貼り付けても登録できるようにする
-    const [word, read = '', mean = ''] = line.replace(/^[\s*•・-]+/, '').split(/[/／\t]/).map(s => s.trim());
+    let [word, read = '', mean = ''] = line.replace(/^[\s*•・-]+/, '').split(/[/／\t]/).map(s => s.trim());
     if (!word) continue;
-    if (db.words.some(w => w.word === word)) { dup++; continue; }
+    if (!isJapanese(word)) { bad.push(word); continue; }
+    const had = findSame(word);
+    if (had) { dup.add(had); continue; }
+    // 「支持 / 지지」のように読みを省いた場合は意味として登録する
+    if (hangul.test(read)) { mean = [read, mean].filter(Boolean).join(', '); read = ''; }
     db.words.push({ word, read, mean, ok: 0, ng: 0, streak: 0 }); added++;
   }
-  if (!added) return say(t(dup ? 'dup' : 'blank'));
-  if (await save()) { $('new').value = ''; say(t('added')(added, dup)); }
+  if (!added && !dup.size && !bad.length) return say(t('blank'));
+  if (!added || await save()) { if (added) $('new').value = ''; note = { added, dup: [...dup], bad }; }
   draw();
 };
 $('wall').onclick = e => {
@@ -211,13 +230,15 @@ $('wall').onclick = e => {
   if ('say' in hit.dataset) return speak(editing.read || editing.word);
   if (hit.dataset.peek) { hit.classList.toggle('cov'); hit.classList.contains('cov') ? hit.setAttribute('aria-label', t('peek')) : hit.removeAttribute('aria-label'); return; }
   $('eWord').value = editing.word; $('eRead').value = editing.read; $('eMean').value = editing.mean;
-  $('eStat').textContent = t('stat')(editing.ok, editing.ng); $('dlg').showModal();
+  $('eWord').setCustomValidity(''); $('eStat').textContent = t('stat')(editing.ok, editing.ng); $('dlg').showModal();
 };
+$('eWord').oninput = () => $('eWord').setCustomValidity('');
 $('close').onclick = () => $('dlg').close();
 $('say').onclick = () => speak($('eRead').value || $('eWord').value);
 $('edit').onsubmit = e => {
   const word = $('eWord').value.trim();
-  if (!word || db.words.some(w => w !== editing && w.word === word)) { e.preventDefault(); return say(t(word ? 'dup' : 'blank')); }
+  const error = !word ? 'blank' : !isJapanese(word) ? 'notJa' : findSame(word, editing) ? 'dup' : '';
+  if (error) { e.preventDefault(); $('eWord').setCustomValidity(t(error)); $('eWord').reportValidity(); return; }
   Object.assign(editing, { word, read: $('eRead').value.trim(), mean: $('eMean').value.trim() }); save(); draw();
 };
 $('del').onclick = () => {
