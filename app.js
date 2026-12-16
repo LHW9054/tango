@@ -1,0 +1,199 @@
+// 単語帳 tango
+// server.py から開くと words.json に、静的ページとして開くとブラウザ (localStorage) に保存する。
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const TEXT = {
+  ko: {
+    sheet: '빨간 시트 떼기', no: '몰랐음', yes: '알았음', undo: '되돌리기', listen: '듣기',
+    dirWord: '한자 보고 맞히기', dirMean: '뜻 보고 맞히기', keys: '스페이스: 시트 떼기 · 1: 몰랐음 · 2: 알았음 · Z: 되돌리기',
+    wall: '모은 단어', l0: '아직', l1: '외우는 중', l2: '외움 (3번 연속 정답)', find: '한자, 읽는 법, 뜻으로 찾기',
+    add: '단어 추가', addHelp: '한 줄에 하나. 읽는 법과 뜻은 / 로 나눠 적고, 나중에 채워도 됩니다.', addBtn: '추가',
+    log: '공부 기록', word: '단어', read: '읽는 법', mean: '뜻', del: '삭제', close: '닫기', save: '저장',
+    total: n => `/ ${n}개 외움`, today: n => n ? `오늘 ${n}장 넘겼습니다` : '오늘은 아직 시작 전입니다',
+    logText: (d, n, s) => `${d}일 동안 ${n}장` + (s > 1 ? `, ${s}일 연속` : ''), logNone: '퀴즈를 풀면 날짜마다 칸이 채워집니다.',
+    stat: (o, n) => o + n ? `${o + n}번 중 ${o}번 맞힘` : '아직 퀴즈에 나오지 않은 단어', noRead: '읽는 법 없음', noMean: '뜻 없음',
+    empty: '단어를 추가하면 여기에 카드가 나옵니다', none: '해당하는 단어가 없습니다.',
+    added: (a, d) => `${a}개 추가했습니다.` + (d ? ` 이미 있는 ${d}개는 뺐습니다.` : ''), dup: '이미 있는 단어입니다.', blank: '단어를 적어 주세요.',
+    ask: w => `「${w}」를 지울까요?`, conflict: '다른 창에서 바뀐 내용을 새로 불러왔습니다. 한 번 더 해 주세요.', fail: '저장하지 못했습니다. start.command가 켜져 있는지 확인하세요.',
+    file: 'words.json 파일에 저장 중 (DB 없음)', local: '데모: 바꾼 내용은 이 브라우저에만 저장됩니다'
+  },
+  ja: {
+    sheet: '赤シートを外す', no: '知らなかった', yes: '覚えていた', undo: '元に戻す', listen: '聞く',
+    dirWord: '漢字を見て答える', dirMean: '意味を見て答える', keys: 'スペース: シートを外す ・ 1: 知らなかった ・ 2: 覚えていた ・ Z: 元に戻す',
+    wall: '集めた単語', l0: 'まだ', l1: '練習中', l2: '覚えた (3回連続正解)', find: '漢字・読み・意味で検索',
+    add: '単語を追加', addHelp: '1行に1つ。読みと意味は / で区切ります。あとから入力もできます。', addBtn: '追加',
+    log: '学習記録', word: '単語', read: '読み', mean: '意味', del: '削除', close: '閉じる', save: '保存',
+    total: n => `/ ${n}語 覚えた`, today: n => n ? `今日は ${n}枚 めくりました` : '今日はまだ始めていません',
+    logText: (d, n, s) => `${d}日間で ${n}枚` + (s > 1 ? `、${s}日連続` : ''), logNone: 'クイズを解くと日付のマスが埋まります。',
+    stat: (o, n) => o + n ? `${o + n}回中 ${o}回 正解` : 'まだ出題されていない単語', noRead: '読みなし', noMean: '意味なし',
+    empty: '単語を追加するとカードが出ます', none: '該当する単語がありません。',
+    added: (a, d) => `${a}語 追加しました。` + (d ? `登録済みの ${d}語は除きました。` : ''), dup: '登録済みの単語です。', blank: '単語を入力してください。',
+    ask: w => `「${w}」を削除しますか？`, conflict: '別のタブの変更を読み込みました。もう一度お試しください。', fail: '保存できませんでした。start.command が起動しているか確認してください。',
+    file: 'words.json に保存中 (DB なし)', local: 'デモ: 変更はこのブラウザにだけ保存されます'
+  }
+};
+const KEY = 'tango-data';
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
+let lang = pref('tango-lang') || (navigator.language.startsWith('ja') ? 'ja' : 'ko');
+let dir = pref('tango-dir') || 'word';
+let db, toFile = false, cur = null, open = false, undo = null, editing = null, timer;
+const t = k => TEXT[lang][k];
+
+function say(text) {
+  $('msg').textContent = text; $('msg').hidden = false;
+  clearTimeout(timer); timer = setTimeout(() => $('msg').hidden = true, 3500);
+}
+
+// ---- 保存 ----
+async function load() {
+  const r = await fetch('words.json', { cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status);
+  toFile = r.headers.get('X-Tango') === 'file';
+  db = await r.json();
+  if (!toFile) { try { db = JSON.parse(pref(KEY)) || db; } catch { /* 壊れていたら初期データを使う */ } }
+}
+// 保存は 1 件ずつ順番に行う。競合したらファイルの内容を読み直す。
+let queue = Promise.resolve(true);
+function save() {
+  return queue = queue.then(async () => {
+    if (!toFile) { pref(KEY, JSON.stringify(db)); return true; }
+    try {
+      const r = await fetch('words.json', { method: 'POST', body: JSON.stringify(db) });
+      if (r.ok) { db.rev = (await r.json()).rev; return true; }
+      await load(); cur = undo = null; draw(); say(t(r.status === 409 ? 'conflict' : 'fail'));
+    } catch { say(t('fail')); }
+    return false;
+  });
+}
+
+// ---- 出題 ----
+const level = w => w.streak >= 3 ? 2 : w.ok + w.ng ? 1 : 0;
+// 連続正解が多いほど出にくく、間違えた直後の単語ほど出やすい
+const weight = w => 1 / (1 + w.streak) + (w.ng && !w.streak ? 1 : 0);
+function pick() {
+  const list = db.words.filter(w => w !== cur);
+  if (!list.length) return db.words[0] || null;
+  let r = Math.random() * list.reduce((s, w) => s + weight(w), 0);
+  for (const w of list) if ((r -= weight(w)) <= 0) return w;
+  return list.at(-1);
+}
+const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function act(a) {
+  if (a === 'undo' && undo) {
+    Object.assign(undo.w, undo.was); if (!--db.log[undo.d]) delete db.log[undo.d];
+    cur = undo.w; open = true; undo = null; save(); draw(); return;
+  }
+  if (!cur) return;
+  if (a === 'listen') { speak(cur.read || cur.word); return; }
+  if (a === 'open') open = true;
+  else if (open && (a === 'ok' || a === 'ng')) {
+    const d = day();
+    undo = { w: cur, d, was: { ok: cur.ok, ng: cur.ng, streak: cur.streak } };
+    cur[a]++; cur.streak = a === 'ok' ? cur.streak + 1 : 0; db.log[d] = (db.log[d] || 0) + 1;
+    cur = pick(); open = false; save(); draw(); return;
+  }
+  drawCard();
+}
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = .9; speechSynthesis.speak(u);
+}
+
+// ---- 表示 ----
+function drawCard() {
+  if (!cur) { cur = pick(); open = false; }
+  const card = $('card'), face = $('face');
+  card.classList.toggle('reset', !open); card.classList.toggle('open', open);
+  $('sheet').hidden = !cur;
+  if (!cur) { face.className = 'face t'; face.textContent = t('empty'); $('ans').innerHTML = $('acts').innerHTML = ''; return; }
+  const byMean = dir === 'mean' && cur.mean;
+  face.className = 'face' + (byMean ? ' t' : cur.word.length > 5 ? ' long' : '');
+  face.lang = byMean ? 'ko' : 'ja'; face.textContent = byMean ? cur.mean : cur.word;
+  // 答えはシートを外すまで HTML に出さない
+  $('ans').innerHTML = !open ? '' : (byMean ? `<div class="k" lang="ja">${esc(cur.word)}</div>` : '')
+    + `<div class="${cur.read ? 'r' : 'none'}" lang="ja">${esc(cur.read || t('noRead'))}</div>`
+    + (byMean ? '' : `<div class="${cur.mean ? 'm' : 'none'}">${esc(cur.mean || t('noMean'))}</div>`);
+  $('acts').innerHTML = (open ? `<button class="big no" data-a="ng">${t('no')}</button><button class="big yes" data-a="ok">${t('yes')}</button><button data-a="listen">${t('listen')}</button>`
+    : `<button class="big yes" data-a="open">${t('sheet')}</button>`) + (undo ? `<button data-a="undo">${t('undo')}</button>` : '');
+}
+function drawWall() {
+  const q = $('find').value.trim();
+  $('wall').innerHTML = db.words.map((w, i) => [w, i]).reverse()
+    .filter(([w]) => !q || [w.word, w.read, w.mean].join(' ').includes(q))
+    .map(([w, i]) => `<button class="l${level(w)}" lang="ja" data-i="${i}" title="${esc([w.read, w.mean].filter(Boolean).join(' / '))}">${esc(w.word)}</button>`).join('') || `<p>${t('none')}</p>`;
+}
+function drawLog() {
+  const log = db.log, now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() - 15 * 7);
+  let html = '';
+  for (let i = 0; i < 16 * 7; i++, d.setDate(d.getDate() + 1)) {
+    const k = day(d), n = log[k] || 0;
+    html += `<i class="g${n >= 30 ? 3 : n >= 10 ? 2 : n ? 1 : 0}${k === day() ? ' now' : d > now ? ' next' : ''}" title="${k}: ${n}"></i>`;
+  }
+  $('grass').innerHTML = html;
+  const days = Object.keys(log).length, sum = Object.values(log).reduce((a, b) => a + b, 0);
+  let run = 0; const s = new Date(now); if (!log[day(s)]) s.setDate(s.getDate() - 1);
+  while (log[day(s)]) { run++; s.setDate(s.getDate() - 1); }
+  $('logText').textContent = days ? t('logText')(days, sum, run) : t('logNone');
+  $('grass').setAttribute('aria-label', $('logText').textContent);
+}
+function draw() {
+  document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
+  for (const b of $('lang').children) b.setAttribute('aria-pressed', b.dataset.l === lang);
+  for (const b of $('dir').children) b.setAttribute('aria-pressed', b.dataset.d === dir);
+  $('find').placeholder = t('find'); $('find').setAttribute('aria-label', t('find'));
+  const n = db.words.length, l2 = db.words.filter(w => level(w) === 2).length, l1 = db.words.filter(w => level(w) === 1).length;
+  $('nLearn').textContent = l2; $('nTotal').textContent = t('total')(n);
+  $('bar').innerHTML = `<i style="width:${n ? l2 / n * 100 : 0}%"></i><i style="width:${n ? l1 / n * 100 : 0}%"></i>`;
+  $('today').textContent = t('today')(db.log[day()] || 0);
+  $('where').textContent = t(toFile ? 'file' : 'local');
+  drawCard(); drawWall(); drawLog();
+}
+
+// ---- 操作 ----
+$('acts').onclick = $('sheet').onclick = e => { const b = e.target.closest('[data-a]'); if (b) act(b.dataset.a); };
+document.onkeydown = e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || $('dlg').open || e.target.matches('input,textarea')) return;
+  if (e.key === ' ') { if (e.target.closest('button') && !e.target.closest('.play')) return; e.preventDefault(); if (!open) act('open'); }
+  else if (e.key === '1') act('ng'); else if (e.key === '2') act('ok'); else if (e.key === 'z') act('undo');
+};
+$('lang').onclick = e => { if (e.target.dataset.l) { lang = e.target.dataset.l; pref('tango-lang', lang); draw(); } };
+$('dir').onclick = e => { if (e.target.dataset.d) { dir = e.target.dataset.d; pref('tango-dir', dir); open = false; draw(); } };
+$('find').oninput = drawWall;
+$('add').onsubmit = async e => {
+  e.preventDefault();
+  let added = 0, dup = 0;
+  for (const line of $('new').value.split('\n')) {
+    // 箇条書きの記号ごと貼り付けても登録できるようにする
+    const [word, read = '', mean = ''] = line.replace(/^[\s*•・-]+/, '').split(/[/／\t]/).map(s => s.trim());
+    if (!word) continue;
+    if (db.words.some(w => w.word === word)) { dup++; continue; }
+    db.words.push({ word, read, mean, ok: 0, ng: 0, streak: 0 }); added++;
+  }
+  if (!added) return say(t(dup ? 'dup' : 'blank'));
+  if (await save()) { $('new').value = ''; say(t('added')(added, dup)); }
+  draw();
+};
+$('wall').onclick = e => {
+  const b = e.target.closest('[data-i]'); if (!b) return;
+  editing = db.words[b.dataset.i];
+  $('eWord').value = editing.word; $('eRead').value = editing.read; $('eMean').value = editing.mean;
+  $('eStat').textContent = t('stat')(editing.ok, editing.ng); $('dlg').showModal();
+};
+$('close').onclick = () => $('dlg').close();
+$('say').onclick = () => speak($('eRead').value || $('eWord').value);
+$('edit').onsubmit = e => {
+  const word = $('eWord').value.trim();
+  if (!word || db.words.some(w => w !== editing && w.word === word)) { e.preventDefault(); return say(t(word ? 'dup' : 'blank')); }
+  Object.assign(editing, { word, read: $('eRead').value.trim(), mean: $('eMean').value.trim() }); save(); draw();
+};
+$('del').onclick = () => {
+  if (!confirm(t('ask')(editing.word))) return;
+  db.words.splice(db.words.indexOf(editing), 1);
+  if (cur === editing) cur = null; if (undo?.w === editing) undo = null;
+  $('dlg').close(); save(); draw();
+};
+load().then(draw).catch(() => say(t('fail')));

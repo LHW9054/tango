@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>単語帳 tango</title>
+<meta name="description" content="読めなかった日本語を赤シートで覚える、DB を使わない小さな単語帳">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f46c8'/%3E%3Crect x='7' y='8' width='20' height='16' rx='2' fill='%23fff'/%3E%3Crect x='15' y='8' width='12' height='16' rx='2' fill='%23e8432f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@600&display=swap">
+<link rel="stylesheet" href="style.css"></head><body>
+<div class="hero"><header><h1 lang="ja">単語帳 <span>tango</span></h1>
+<div class="seg" id="lang" role="group" aria-label="Language"><button data-l="ko">한국어</button><button data-l="ja" lang="ja">日本語</button></div></header>
+<section class="desk">
+ <div class="play">
+  <div class="stack"><i class="ring back"></i><i class="under u2"></i><i class="under u1"></i>
+   <article class="card" id="card" aria-live="polite"><i class="hole"></i>
+    <div class="face" id="face"></div>
+    <div class="answer"><div id="ans"></div><button class="sheet" id="sheet" data-a="open" tabindex="-1" aria-hidden="true"></button></div>
+   </article><i class="ring front"></i></div>
+  <div class="acts" id="acts"></div>
+ </div>
+ <aside>
+  <p class="num"><b id="nLearn"></b><span id="nTotal"></span></p>
+  <div class="bar" id="bar"></div>
+  <p class="today" id="today"></p>
+  <div class="seg" id="dir" role="group"><button data-d="word" data-t="dirWord"></button><button data-d="mean" data-t="dirMean"></button></div>
+  <p class="keys" data-t="keys"></p>
+ </aside>
+</section></div>
+
+<main>
+<section><div class="head"><h2 data-t="wall"></h2><input id="find" type="search"></div>
+ <p class="key"><span><i class="l0"></i><em data-t="l0"></em></span><span><i class="l1"></i><em data-t="l1"></em></span><span><i class="l2"></i><em data-t="l2"></em></span></p>
+ <div class="wall" id="wall"></div></section>
+<div class="two">
+<section><h2 data-t="add"></h2><form id="add"><label for="new" data-t="addHelp"></label><textarea id="new" lang="ja" placeholder="集計 / しゅうけい / 집계&#10;分岐"></textarea><button class="main" data-t="addBtn"></button></form></section>
+<section><h2 data-t="log"></h2><div class="grass" id="grass" role="img"></div><p id="logText"></p></section>
+</div>
+</main>
+<footer><span id="where"></span><a href="https://github.com/LHW9054/tango">GitHub</a></footer>
+
+<dialog id="dlg"><form method="dialog" id="edit">
+ <label><span data-t="word"></span><input id="eWord" lang="ja" required></label>
+ <label><span data-t="read"></span><input id="eRead" lang="ja"></label>
+ <label><span data-t="mean"></span><input id="eMean"></label>
+ <p id="eStat"></p>
+ <div class="acts"><button type="button" class="del" id="del" data-t="del"></button><button type="button" id="say" data-t="listen"></button><button type="button" id="close" data-t="close"></button><button class="main" data-t="save"></button></div>
+</form></dialog>
+<div id="msg" role="status" hidden></div>
+<script src="app.js"></script></body></html>
