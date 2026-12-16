@@ -9,7 +9,7 @@ const TEXT = {
     dirWord: '한자 보고 맞히기', dirMean: '뜻 보고 맞히기', keys: '스페이스: 시트 떼기 · 1: 몰랐음 · 2: 알았음 · Z: 되돌리기',
     wall: '모은 단어', l0: '아직', l1: '외우는 중', l2: '외움 (3번 연속 정답)', find: '한자, 읽는 법, 뜻으로 찾기',
     vList: '목록으로 보기', vTile: '한자만 보기', mix: '순서 섞기', unmix: '원래 순서', cRead: '읽는 법 가리기', cMean: '뜻 가리기', peek: '가린 내용 보기',
-    add: '단어 추가', addHelp: '한 줄에 하나. 한자만 적으면 읽는 법과 뜻을 자동으로 찾습니다. 직접 적으려면 / 로 나눠 주세요.', addBtn: '추가',
+    add: '추가할 한자', addHelp: '한자만 적고 Enter. 읽는 법과 뜻은 자동으로 채웁니다. 여러 개는 Shift+Enter로 줄을 바꾸거나 목록을 붙여 넣으세요.', addBtn: '추가',
     log: '공부 기록', word: '단어', read: '읽는 법', mean: '뜻', del: '삭제', close: '닫기', save: '저장',
     total: n => `/ ${n}개 외움`, today: n => n ? `오늘 ${n}장 넘겼습니다` : '오늘은 아직 시작 전입니다',
     logText: (d, n, s) => `${d}일 동안 ${n}장` + (s > 1 ? `, ${s}일 연속` : ''), logNone: '퀴즈를 풀면 날짜마다 칸이 채워집니다.',
@@ -25,7 +25,7 @@ const TEXT = {
     dirWord: '漢字を見て答える', dirMean: '意味を見て答える', keys: 'スペース: シートを外す ・ 1: 知らなかった ・ 2: 覚えていた ・ Z: 元に戻す',
     wall: '集めた単語', l0: 'まだ', l1: '練習中', l2: '覚えた (3回連続正解)', find: '漢字・読み・意味で検索',
     vList: '一覧で見る', vTile: '漢字だけ見る', mix: '順番をシャッフル', unmix: '元の順番', cRead: '読みを隠す', cMean: '意味を隠す', peek: '隠した内容を見る',
-    add: '単語を追加', addHelp: '1行に1つ。漢字だけ入力すると、読みと意味を自動で調べます。自分で書くときは / で区切ります。', addBtn: '追加',
+    add: '追加する漢字', addHelp: '漢字だけ入力して Enter。読みと意味は自動で入ります。複数のときは Shift+Enter で改行するか、一覧を貼り付けてください。', addBtn: '追加',
     log: '学習記録', word: '単語', read: '読み', mean: '意味', del: '削除', close: '閉じる', save: '保存',
     total: n => `/ ${n}語 覚えた`, today: n => n ? `今日は ${n}枚 めくりました` : '今日はまだ始めていません',
     logText: (d, n, s) => `${d}日間で ${n}枚` + (s > 1 ? `、${s}日連続` : ''), logNone: 'クイズを解くと日付のマスが埋まります。',
@@ -235,6 +235,7 @@ function draw() {
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
   for (const b of $('lang').children) b.setAttribute('aria-pressed', b.dataset.l === lang);
   for (const b of $('dir').children) b.setAttribute('aria-pressed', b.dataset.d === dir);
+  $('new').placeholder = t('add'); $('new').setAttribute('aria-label', t('add'));
   $('find').placeholder = t('find'); $('find').setAttribute('aria-label', t('find'));
   const n = db.words.length, l2 = db.words.filter(w => level(w) === 2).length, l1 = db.words.filter(w => level(w) === 1).length;
   $('nLearn').textContent = l2; $('nTotal').textContent = t('total')(n);
@@ -247,7 +248,7 @@ function drawNote() {
   $('note').hidden = !note; if (!note) return;
   const { added, dup, bad, filled = [], missed = [] } = note;
   const lines = list => list.map(w => `<span lang="ja">${esc(w.word)}</span> ${esc([w.read, w.mean].filter(Boolean).join(', '))}`).join('<br>');
-  $('note').innerHTML = (added ? `<p>${t('added')(added)}</p>` : '')
+  $('noteText').innerHTML = (added ? `<p>${t('added')(added)}</p>` : '')
     + (filling ? `<p>${t('finding')(...filling)}</p>` : '')
     + (filled.length ? `<p><b>${t('filled')(filled.length)}</b>${lines(filled)}</p>` : '')
     + (missed.length ? `<p class="bad"><b>${t('missed')(missed.length)}</b>${lines(missed)}</p>` : '')
@@ -271,9 +272,14 @@ $('mix').onclick = () => {
   drawWall();
 };
 $('fill').onclick = () => { note = null; fill(blanks().map(w => w.word)); $('note').scrollIntoView({ block: 'center' }); };
+$('noteX').onclick = () => { note = null; drawNote(); };
 $('unmix').onclick = () => { mixed = null; drawWall(); };
 $('covers').onclick = e => { const k = e.target.dataset.c; if (k) { cover[k] = !cover[k]; drawWall(); } };
 $('find').oninput = drawWall;
+// 日本語変換を確定する Enter では送信しない (Safari は isComposing が false になるので keyCode も見る)
+$('new').onkeydown = e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('add').requestSubmit(); }
+};
 $('add').onsubmit = async e => {
   e.preventDefault();
   const dup = new Set(), bad = [], fresh = []; let added = 0;

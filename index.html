@@ -7,8 +7,10 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@600&display=swap">
 <link rel="stylesheet" href="style.css"></head><body>
 <div class="hero"><header><h1 lang="ja">単語帳 <span>tango</span></h1>
-<nav><a href="#words" data-t="wall"></a><a href="#add" data-t="add"></a></nav>
+<nav><a href="#words" data-t="wall"></a><a href="#log" data-t="log"></a></nav>
 <div class="seg" id="lang" role="group" aria-label="Language"><button data-l="ko">한국어</button><button data-l="ja" lang="ja">日本語</button></div></header>
+<form id="add"><textarea id="new" rows="1" lang="ja" aria-describedby="addHelp"></textarea><button class="main" data-t="addBtn"></button><p id="addHelp" data-t="addHelp"></p></form>
+<div id="note" hidden><div id="noteText" role="status"></div><button id="noteX" data-t="close"></button></div>
 <section class="desk">
  <div class="play">
   <div class="stack"><i class="ring back"></i><i class="under u2"></i><i class="under u1"></i>
@@ -33,10 +35,7 @@
  <div class="covers"><button id="mix" data-t="mix"></button><button id="unmix" data-t="unmix" hidden></button><button id="fill" hidden></button><span class="covers" id="covers"><button data-c="read" data-t="cRead"></button><button data-c="mean" data-t="cMean"></button></span></div></div>
  <p class="key"><span><i class="l0"></i><em data-t="l0"></em></span><span><i class="l1"></i><em data-t="l1"></em></span><span><i class="l2"></i><em data-t="l2"></em></span></p>
  <div class="wall" id="wall"></div></section>
-<div class="two">
-<section><h2 data-t="add"></h2><form id="add"><label for="new" data-t="addHelp"></label><textarea id="new" lang="ja" placeholder="集計 / しゅうけい / 집계&#10;分岐"></textarea><button class="main" data-t="addBtn"></button><div id="note" role="status" hidden></div></form></section>
-<section><h2 data-t="log"></h2><div class="grass" id="grass" role="img"></div><p id="logText"></p></section>
-</div>
+<section id="log"><h2 data-t="log"></h2><div class="grass" id="grass" role="img"></div><p id="logText"></p></section>
 </main>
 <footer><span id="where"></span><a href="https://github.com/LHW9054/tango">GitHub</a></footer>
 
