@@ -8,7 +8,7 @@ const TEXT = {
     sheet: '빨간 시트 떼기', no: '몰랐음', yes: '알았음', undo: '되돌리기', listen: '듣기',
     dirWord: '한자 보고 맞히기', dirMean: '뜻 보고 맞히기', keys: '스페이스: 시트 떼기 · 1: 몰랐음 · 2: 알았음 · Z: 되돌리기',
     wall: '모은 단어', l0: '아직', l1: '외우는 중', l2: '외움 (3번 연속 정답)', find: '한자, 읽는 법, 뜻으로 찾기',
-    vList: '목록으로 보기', vTile: '한자만 보기', cRead: '읽는 법 가리기', cMean: '뜻 가리기', peek: '가린 내용 보기',
+    vList: '목록으로 보기', vTile: '한자만 보기', mix: '순서 섞기', unmix: '원래 순서', cRead: '읽는 법 가리기', cMean: '뜻 가리기', peek: '가린 내용 보기',
     add: '단어 추가', addHelp: '한 줄에 하나. 읽는 법과 뜻은 / 로 나눠 적고, 나중에 채워도 됩니다.', addBtn: '추가',
     log: '공부 기록', word: '단어', read: '읽는 법', mean: '뜻', del: '삭제', close: '닫기', save: '저장',
     total: n => `/ ${n}개 외움`, today: n => n ? `오늘 ${n}장 넘겼습니다` : '오늘은 아직 시작 전입니다',
@@ -23,7 +23,7 @@ const TEXT = {
     sheet: '赤シートを外す', no: '知らなかった', yes: '覚えていた', undo: '元に戻す', listen: '聞く',
     dirWord: '漢字を見て答える', dirMean: '意味を見て答える', keys: 'スペース: シートを外す ・ 1: 知らなかった ・ 2: 覚えていた ・ Z: 元に戻す',
     wall: '集めた単語', l0: 'まだ', l1: '練習中', l2: '覚えた (3回連続正解)', find: '漢字・読み・意味で検索',
-    vList: '一覧で見る', vTile: '漢字だけ見る', cRead: '読みを隠す', cMean: '意味を隠す', peek: '隠した内容を見る',
+    vList: '一覧で見る', vTile: '漢字だけ見る', mix: '順番をシャッフル', unmix: '元の順番', cRead: '読みを隠す', cMean: '意味を隠す', peek: '隠した内容を見る',
     add: '単語を追加', addHelp: '1行に1つ。読みと意味は / で区切ります。あとから入力もできます。', addBtn: '追加',
     log: '学習記録', word: '単語', read: '読み', mean: '意味', del: '削除', close: '閉じる', save: '保存',
     total: n => `/ ${n}語 覚えた`, today: n => n ? `今日は ${n}枚 めくりました` : '今日はまだ始めていません',
@@ -41,6 +41,7 @@ let lang = pref('tango-lang') || (navigator.language.startsWith('ja') ? 'ja' : '
 let dir = pref('tango-dir') || 'word';
 let view = pref('tango-view') || 'list';
 const cover = { read: false, mean: false };
+let mixed = null; // シャッフル中の並び (表示だけで、保存はしない)
 let db, toFile = false, cur = null, open = false, undo = null, editing = null, timer;
 const t = k => TEXT[lang][k];
 
@@ -54,7 +55,7 @@ async function load() {
   const r = await fetch('words.json', { cache: 'no-store' });
   if (!r.ok) throw new Error(r.status);
   toFile = r.headers.get('X-Tango') === 'file';
-  db = await r.json();
+  db = await r.json(); mixed = null;
   if (!toFile) { try { db = JSON.parse(pref(KEY)) || db; } catch { /* 壊れていたら初期データを使う */ } }
 }
 // 保存は 1 件ずつ順番に行う。競合したらファイルの内容を読み直す。
@@ -129,7 +130,12 @@ const cell = (w, k) => {
 };
 function drawWall() {
   const q = $('find').value.trim();
-  const found = db.words.map((w, i) => [w, i]).reverse().filter(([w]) => !q || [w.word, w.read, w.mean].join(' ').includes(q));
+  const rank = mixed && new Map(mixed.map((w, i) => [w, i]));
+  const all = db.words.map((w, i) => [w, i]).reverse();
+  // シャッフル後に追加した単語は先頭に出す
+  if (rank) all.sort(([a], [b]) => (rank.get(a) ?? -1) - (rank.get(b) ?? -1));
+  $('unmix').hidden = !mixed;
+  const found = all.filter(([w]) => !q || [w.word, w.read, w.mean].join(' ').includes(q));
   for (const b of $('view').children) b.setAttribute('aria-pressed', b.dataset.v === view);
   for (const b of $('covers').children) b.setAttribute('aria-pressed', cover[b.dataset.c]);
   $('covers').hidden = view !== 'list';
@@ -177,6 +183,12 @@ document.onkeydown = e => {
 $('lang').onclick = e => { if (e.target.dataset.l) { lang = e.target.dataset.l; pref('tango-lang', lang); draw(); } };
 $('dir').onclick = e => { if (e.target.dataset.d) { dir = e.target.dataset.d; pref('tango-dir', dir); open = false; draw(); } };
 $('view').onclick = e => { if (e.target.dataset.v) { view = e.target.dataset.v; pref('tango-view', view); drawWall(); } };
+$('mix').onclick = () => {
+  mixed = [...db.words];
+  for (let i = mixed.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [mixed[i], mixed[j]] = [mixed[j], mixed[i]]; }
+  drawWall();
+};
+$('unmix').onclick = () => { mixed = null; drawWall(); };
 $('covers').onclick = e => { const k = e.target.dataset.c; if (k) { cover[k] = !cover[k]; drawWall(); } };
 $('find').oninput = drawWall;
 $('add').onsubmit = async e => {
