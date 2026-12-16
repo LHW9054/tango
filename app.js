@@ -8,6 +8,7 @@ const TEXT = {
     sheet: '빨간 시트 떼기', no: '몰랐음', yes: '알았음', undo: '되돌리기', listen: '듣기',
     dirWord: '한자 보고 맞히기', dirMean: '뜻 보고 맞히기', keys: '스페이스: 시트 떼기 · 1: 몰랐음 · 2: 알았음 · Z: 되돌리기',
     wall: '모은 단어', l0: '아직', l1: '외우는 중', l2: '외움 (3번 연속 정답)', find: '한자, 읽는 법, 뜻으로 찾기',
+    vList: '목록으로 보기', vTile: '한자만 보기', cRead: '읽는 법 가리기', cMean: '뜻 가리기', peek: '가린 내용 보기',
     add: '단어 추가', addHelp: '한 줄에 하나. 읽는 법과 뜻은 / 로 나눠 적고, 나중에 채워도 됩니다.', addBtn: '추가',
     log: '공부 기록', word: '단어', read: '읽는 법', mean: '뜻', del: '삭제', close: '닫기', save: '저장',
     total: n => `/ ${n}개 외움`, today: n => n ? `오늘 ${n}장 넘겼습니다` : '오늘은 아직 시작 전입니다',
@@ -22,6 +23,7 @@ const TEXT = {
     sheet: '赤シートを外す', no: '知らなかった', yes: '覚えていた', undo: '元に戻す', listen: '聞く',
     dirWord: '漢字を見て答える', dirMean: '意味を見て答える', keys: 'スペース: シートを外す ・ 1: 知らなかった ・ 2: 覚えていた ・ Z: 元に戻す',
     wall: '集めた単語', l0: 'まだ', l1: '練習中', l2: '覚えた (3回連続正解)', find: '漢字・読み・意味で検索',
+    vList: '一覧で見る', vTile: '漢字だけ見る', cRead: '読みを隠す', cMean: '意味を隠す', peek: '隠した内容を見る',
     add: '単語を追加', addHelp: '1行に1つ。読みと意味は / で区切ります。あとから入力もできます。', addBtn: '追加',
     log: '学習記録', word: '単語', read: '読み', mean: '意味', del: '削除', close: '閉じる', save: '保存',
     total: n => `/ ${n}語 覚えた`, today: n => n ? `今日は ${n}枚 めくりました` : '今日はまだ始めていません',
@@ -37,6 +39,8 @@ const KEY = 'tango-data';
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
 let lang = pref('tango-lang') || (navigator.language.startsWith('ja') ? 'ja' : 'ko');
 let dir = pref('tango-dir') || 'word';
+let view = pref('tango-view') || 'list';
+const cover = { read: false, mean: false };
 let db, toFile = false, cur = null, open = false, undo = null, editing = null, timer;
 const t = k => TEXT[lang][k];
 
@@ -119,11 +123,21 @@ function drawCard() {
   $('acts').innerHTML = (open ? `<button class="big no" data-a="ng">${t('no')}</button><button class="big yes" data-a="ok">${t('yes')}</button><button data-a="listen">${t('listen')}</button>`
     : `<button class="big yes" data-a="open">${t('sheet')}</button>`) + (undo ? `<button data-a="undo">${t('undo')}</button>` : '');
 }
+const cell = (w, k) => {
+  const hide = cover[k] && w[k];
+  return `<button class="${k === 'read' ? 'rd' : 'mn'}${hide ? ' cov' : ''}"${k === 'read' ? ' lang="ja"' : ''}${hide ? ` data-peek="${k}" aria-label="${t('peek')}"` : ''}>${esc(w[k] || '–')}</button>`;
+};
 function drawWall() {
   const q = $('find').value.trim();
-  $('wall').innerHTML = db.words.map((w, i) => [w, i]).reverse()
-    .filter(([w]) => !q || [w.word, w.read, w.mean].join(' ').includes(q))
-    .map(([w, i]) => `<button class="l${level(w)}" lang="ja" data-i="${i}" title="${esc([w.read, w.mean].filter(Boolean).join(' / '))}">${esc(w.word)}</button>`).join('') || `<p>${t('none')}</p>`;
+  const found = db.words.map((w, i) => [w, i]).reverse().filter(([w]) => !q || [w.word, w.read, w.mean].join(' ').includes(q));
+  for (const b of $('view').children) b.setAttribute('aria-pressed', b.dataset.v === view);
+  for (const b of $('covers').children) b.setAttribute('aria-pressed', cover[b.dataset.c]);
+  $('covers').hidden = view !== 'list';
+  $('wall').classList.toggle('list', view === 'list');
+  $('wall').innerHTML = (view === 'list' ? found.map(([w, i]) => `<div class="line" data-i="${i}">`
+    + `<button class="kj" lang="ja"><span class="l${level(w)}">${esc(w.word)}</span></button>${cell(w, 'read')}${cell(w, 'mean')}`
+    + `<button class="ear" data-say aria-label="${esc(w.word)} ${t('listen')}"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button></div>`)
+    : found.map(([w, i]) => `<button class="l${level(w)}" lang="ja" data-i="${i}" title="${esc([w.read, w.mean].filter(Boolean).join(' / '))}">${esc(w.word)}</button>`)).join('') || `<p>${t('none')}</p>`;
 }
 function drawLog() {
   const log = db.log, now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() - 15 * 7);
@@ -162,6 +176,8 @@ document.onkeydown = e => {
 };
 $('lang').onclick = e => { if (e.target.dataset.l) { lang = e.target.dataset.l; pref('tango-lang', lang); draw(); } };
 $('dir').onclick = e => { if (e.target.dataset.d) { dir = e.target.dataset.d; pref('tango-dir', dir); open = false; draw(); } };
+$('view').onclick = e => { if (e.target.dataset.v) { view = e.target.dataset.v; pref('tango-view', view); drawWall(); } };
+$('covers').onclick = e => { const k = e.target.dataset.c; if (k) { cover[k] = !cover[k]; drawWall(); } };
 $('find').oninput = drawWall;
 $('add').onsubmit = async e => {
   e.preventDefault();
@@ -178,8 +194,10 @@ $('add').onsubmit = async e => {
   draw();
 };
 $('wall').onclick = e => {
-  const b = e.target.closest('[data-i]'); if (!b) return;
+  const b = e.target.closest('[data-i]'), hit = e.target.closest('button'); if (!b || !hit) return;
   editing = db.words[b.dataset.i];
+  if ('say' in hit.dataset) return speak(editing.read || editing.word);
+  if (hit.dataset.peek) { hit.classList.toggle('cov'); hit.classList.contains('cov') ? hit.setAttribute('aria-label', t('peek')) : hit.removeAttribute('aria-label'); return; }
   $('eWord').value = editing.word; $('eRead').value = editing.read; $('eMean').value = editing.mean;
   $('eStat').textContent = t('stat')(editing.ok, editing.ng); $('dlg').showModal();
 };

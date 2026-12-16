@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@600&display=swap">
 <link rel="stylesheet" href="style.css"></head><body>
 <div class="hero"><header><h1 lang="ja">単語帳 <span>tango</span></h1>
+<nav><a href="#words" data-t="wall"></a><a href="#add" data-t="add"></a></nav>
 <div class="seg" id="lang" role="group" aria-label="Language"><button data-l="ko">한국어</button><button data-l="ja" lang="ja">日本語</button></div></header>
 <section class="desk">
  <div class="play">
@@ -27,7 +28,9 @@
 </section></div>
 
 <main>
-<section><div class="head"><h2 data-t="wall"></h2><input id="find" type="search"></div>
+<section id="words"><div class="head"><h2 data-t="wall"></h2><input id="find" type="search"></div>
+ <div class="tools"><div class="seg" id="view" role="group"><button data-v="list" data-t="vList"></button><button data-v="tile" data-t="vTile"></button></div>
+ <div class="covers" id="covers"><button data-c="read" data-t="cRead"></button><button data-c="mean" data-t="cMean"></button></div></div>
  <p class="key"><span><i class="l0"></i><em data-t="l0"></em></span><span><i class="l1"></i><em data-t="l1"></em></span><span><i class="l2"></i><em data-t="l2"></em></span></p>
  <div class="wall" id="wall"></div></section>
 <div class="two">
