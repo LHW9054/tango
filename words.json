@@ -1,5 +1,5 @@
 {
-"rev": 3,
+"rev": 8,
 "words": [
 {"word": "大統領", "read": "だいとうりょう", "mean": "대통령", "ok": 0, "ng": 0, "streak": 0},
 {"word": "就任", "read": "しゅうにん", "mean": "취임", "ok": 0, "ng": 0, "streak": 0},
@@ -64,7 +64,10 @@
 {"word": "所属", "read": "しょぞく", "mean": "소속", "ok": 0, "ng": 0, "streak": 0},
 {"word": "編成", "read": "へんせい", "mean": "편성", "ok": 0, "ng": 0, "streak": 0},
 {"word": "奇数", "read": "きすう", "mean": "홀수", "ok": 0, "ng": 0, "streak": 0},
-{"word": "獲得", "read": "かくとく", "mean": "획득", "ok": 0, "ng": 0, "streak": 0}
+{"word": "獲得", "read": "かくとく", "mean": "획득", "ok": 0, "ng": 0, "streak": 0},
+{"word": "点灯", "read": "てんとう", "mean": "점등", "ok": 0, "ng": 0, "streak": 0},
+{"word": "応答", "read": "おうとう", "mean": "응답", "ok": 0, "ng": 0, "streak": 0},
+{"word": "点滅", "read": "てんめつ", "mean": "점멸", "ok": 0, "ng": 0, "streak": 0}
 ],
 "log": {}
 }
